@@ -268,7 +268,7 @@ function initialize() {
     $("preview-close").hidden=!next.local_preview;
     $("usb-update").hidden=!next.usb_auto_download;
     if (!draft || !edited && JSON.stringify(draft)!==JSON.stringify(next.config)) loadConfig(next.config);
-    if(!edited)$("save-state").textContent=next.dirty?"已套用・尚未保存":"設定已保存";
+    if(!edited)$("save-state").textContent=next.dirty?"已套用・尚未保存":demo?"展示設定已套用（本頁）":"設定已保存";
     $("usb-status").textContent=next.usb_connected?"USB HID 已連接":"USB 尚未連接";$("usb-status").classList.toggle("active",next.usb_connected);
     $("mic-status").textContent=next.audio_ready?"收音中":"音訊未就緒";$("mic-status").classList.toggle("active",next.audio_ready);
     if(next.mic_slot)$("mic-channel").value=next.mic_slot;
@@ -407,8 +407,8 @@ function initialize() {
   document.querySelectorAll("[data-color]").forEach(button=>button.addEventListener("click",()=>{$("color").value=button.dataset.color;changed();}));
   ["color","brightness","speed","volume","mic-gain","sound"].forEach(id=>$(id).addEventListener("input",changed));
   document.querySelectorAll("[data-trigger]").forEach(button=>button.addEventListener("click",()=>action(()=>trigger(Number(button.dataset.trigger)))));
-  $("apply").addEventListener("click",()=>action(async()=>{await apply();toast("設定已套用，保存後會在重開機保留。");}));
-  $("save").addEventListener("click",()=>action(async()=>{if(edited)await apply();await request("/api/save",{});toast("設定已保存到裝置。");}));
+  $("apply").addEventListener("click",()=>action(async()=>{await apply();toast(demo?"展示設定已套用，重新整理會重置。":"設定已套用，保存後會在重開機保留。");}));
+  $("save").addEventListener("click",()=>action(async()=>{if(edited)await apply();await request("/api/save",{});toast(demo?"展示設定已套用，只留在本頁。":"設定已保存到裝置。");}));
   $("test-sound").addEventListener("click",()=>action(()=>trigger(0)));$("reconnect").addEventListener("click",poll);
   async function selectAudio(bytes,label) {
     selectedAudio=null;$("sound-source").textContent="正在讀取音訊…";
@@ -484,7 +484,7 @@ function initialize() {
       if(hasMixer()&&key!=="common")draft.mix[Number(key)*5]=5;
       else $("sound").value=5;
       changed();await apply();await request("/api/save",{});
-      toast(label+" 的音效已保存，現在按下實體按鍵就能播放。");
+      toast(demo?label+" 的音效已在本頁模擬保存，沒有寫入鍵盤。":label+" 的音效已保存，現在按下實體按鍵就能播放。");
     } finally {
       if(began)try{await request("/api/sound/cancel",{owner});}catch{}
       downloading=false;

@@ -22,7 +22,7 @@ if(mode==='days'){days();process.exit(0);}
 if(mode==='api'){api(folder).catch(error=>{console.error(error);process.exit(1);});return;}
 page();
 wifi();
-if(!mode){console.log('PASS: program library functions');process.exit(0);}
+if(!mode){wifiPanel().then(()=>console.log('PASS: program library functions and mocked Wi-Fi panel')).catch(error=>{console.error(error);process.exitCode=1;});return;}
 // The encoder keeps every frame, stops at its limit and always closes the loop.
 {
   const frames=Array.from({length:10},(_,f)=>Uint16Array.from({length:2040},(_,i)=>(i*f)%7*999));
@@ -241,6 +241,12 @@ function wifi(){
   assert.deepEqual(W.zone(1766620800000,()=>28800),zone);
   const summer=d=>d.getTime()/1000>=1774746000&&d.getTime()/1000<1792890000?3600:0;
   assert.deepEqual(W.zone(1766620800000,summer),{offset:0,changes:[[1774746000,3600],[1792890000,0]]});
+  assert.equal(W.offsetLabel(W.effectiveOffset(zone,1766620800000)),"UTC+08:00");
+  assert.equal(W.offsetLabel(-12600),"UTC-03:30");
+  assert.equal(W.effectiveOffset({offset:0,changes:[[1774746000,3600],[1792890000,0]]},1780000000000),3600);
+  const japan={offset:32400,changes:[]};
+  assert.deepEqual(W.selectZone("keep",zone,japan),zone);assert.deepEqual(W.selectZone("taipei",null,japan),zone);assert.deepEqual(W.selectZone("computer",zone,japan),japan);assert.throws(()=>W.selectZone("keep",null,japan));
+  assert(W.browserMaySetClock(false,null));assert(!W.browserMaySetClock(true,null));assert(!W.browserMaySetClock(true,{ssid:"home",step:"idle"}));assert(!W.browserMaySetClock(true,{ssid:"",step:"join"}));assert(W.browserMaySetClock(true,{ssid:"",step:"idle"}));
   assert(W.current(null,zone));assert(W.current(zone,zone));assert(!W.current({offset:0,changes:[]},zone));
   assert(W.current({offset:0,changes:[[1774746000,3600],[1792890000,0]]},{offset:3600,changes:[[1792890000,0]]},1780000000000));
   for(const [ssid,password,lock] of [['home','12345678',1],['家裡','a b!~123',1],['Guest','',0],['x'.repeat(32),'f'.repeat(64),1],['home','x'.repeat(63),1]])assert.equal(W.issue(ssid,password,lock),'',ssid);
@@ -249,5 +255,33 @@ function wifi(){
   assert.equal(W.trouble('ok','home'),'');assert.equal(W.trouble('none','home'),'');
   assert.deepEqual([5,90,7200,200000].map(W.ago),['剛剛','1 分鐘前','2 小時前','2 天前']);
   const info={step:'idle',result:'ok',ssid:'home',synced:3,zone,scans:1,networks:[{ssid:'home',rssi:-40,lock:1}]};
-  assert(W.valid(info));for(const bad of [null,{},{...info,step:'x'},{...info,networks:null},{...info,networks:[{ssid:1,lock:1}]},{...info,zone:{}}])assert(!W.valid(bad));
+  assert(W.valid(info));for(const bad of [null,{},{...info,step:'x'},{...info,networks:null},{...info,networks:[{ssid:1,lock:1}]},{...info,zone:{}},{...info,zone:{offset:28800,changes:[null]}}])assert(!W.valid(bad));
+}
+
+// Exercise real panel handlers using an isolated fake API and DOM; no serial or network.
+async function wifiPanel(){
+  const W=require('../web-console/wifi.js'),nodes=new Map(),requests=[];
+  const element=id=>{if(!nodes.has(id))nodes.set(id,{value:'',options:[],replaceChildren(...options){this.options=options;},hidden:false,disabled:false});return nodes.get(id);};
+  global.document={getElementById:element};
+  global.Option=function(label,value){this.textContent=label;this.value=value;};
+  const select=element('sh-wifi-zone');
+  select.options=['keep','computer','taipei'].map(value=>new Option(value,value));select.value='keep';
+  const japan={offset:32400,changes:[]},taipei={offset:28800,changes:[]};
+  let reply={step:'idle',result:'ok',ssid:'home',synced:8,zone:japan,scans:0,networks:[]},reject=false,synced=0,delayed=null;
+  const panel=W.attach({request:async(path,body)=>{requests.push({path,body});
+    if(path==='/api/wifi'){if(reject)throw Error('disconnected');if(delayed)return delayed;return structuredClone(reply);}
+    if(path==='/api/wifi/zone'){reply.zone=body;return {};}
+    if(path==='/api/wifi/sync'){reply.synced=0;return {};}
+    throw Error(path);
+  },changed:()=>panel.render(true,true,false),synced:()=>synced++});
+  panel.init();panel.render(true,true,false);assert.equal(select.value,'keep');
+  await panel.load();assert.equal(select.value,'keep');assert.equal(requests.length,1);assert(!panel.browserMaySetClock());
+  assert.match(element('sh-zone-state').textContent,/UTC\+09:00/);
+  select.value='taipei';select.onchange();assert.equal(element('sh-zone-save').hidden,false);
+  await element('sh-zone-save').onclick();assert.deepEqual(reply.zone,taipei);assert.equal(select.value,'keep');assert.equal(synced,1);
+  assert.deepEqual(requests.filter(x=>x.body).map(x=>x.path),['/api/wifi/zone','/api/wifi/sync']);
+  reject=true;await panel.load();assert(!panel.browserMaySetClock());assert(element('sh-wifi').disabled);
+  reject=false;reply={...reply,ssid:'',zone:null};await panel.load();assert(panel.browserMaySetClock());
+  let finish;delayed=new Promise(resolve=>finish=resolve);const pending=panel.load();panel.forget();finish(reply);await pending;assert(!panel.browserMaySetClock());
+  panel.render(true,false,true);assert(element('sh-wifi').hidden);assert.match(element('sh-wifi-state').textContent,/不能設定 Wi/);
 }

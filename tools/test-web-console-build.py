@@ -122,6 +122,26 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
         raise AssertionError("Redirect overwrote the Cloudflare output")
     except ValueError:
         pass
+    # The production build must retain the live R4 v21 updater and PCB2 v18.
+    stable = module.build_stable(output / "stable")
+    assert {p.name for p in stable.iterdir()} == module.PUBLIC_FILES - {module.R4_PACKAGE, *module.R4_IMAGES.values()}
+    quick_stable = (stable / "quick-flash.js").read_text(encoding="utf-8")
+    assert "const latest={4:18,8:21};" in quick_stable
+    assert "Number(current[1])<=latest[size]" in quick_stable
+    with zipfile.ZipFile(stable / "keynest-r4-v8-v21.zip") as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["version"] == "keynest-v21"
+        core = (stable / "r4-core.js").read_text(encoding="utf-8")
+        assert '"./r4-v21-"' in core and '"keynest-v21"' in core
+        for name, info in manifest["files"].items():
+            assert hashlib.sha256(archive.read(name)).hexdigest() == info["sha256"]
+            assert info["sha256"] in core
+            assert (stable / ("r4-v21-" + name)).read_bytes() == archive.read(name)
+    assert 'href="./keynest-r4-v8-v21.zip"' in (stable / "index.html").read_text(encoding="utf-8")
+    assert 'href="./keynest-r4-v8-v21.zip"' in (stable / "r4.html").read_text(encoding="utf-8")
+    assert not any("v24" in p.name for p in stable.iterdir())
+    assert json.loads((stable / "firmware-release.json").read_text(encoding="utf-8"))["version"] == "keynest-v18"
+    assert json.loads((stable / "build-info.json").read_text())["r4_firmware_version"] == "keynest-v21"
     for invalid in ("../outside", "/", "", "pcb2/../outside"):
         try:
             module.build(Path(temporary), invalid)

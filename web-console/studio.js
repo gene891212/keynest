@@ -75,7 +75,10 @@ function pcb2TextIssue(program){
   if(program.text_mode==='macos'&&[...text].some(c=>c.codePointAt(0)>0xffff))return 'macOS 模式暫不支援 emoji 等 U+FFFF 以上字元，請移除後再儲存。';
   return '';
 }
-if (typeof module === "object" && module.exports) module.exports = {pcb2Chord, pcb2ValidateProgram, pcb2Shortcut, pcb2CapturedKey, pcb2AppendCaptured, pcb2ActionLabel, pcb2MotionEnabled, pcb2TextIssue};
+function pcb2DemoSaveCopy({writing,dirty,count}) {
+  return {summary:writing?"正在套用展示設定…":count?`${count} 顆按鍵有未套用的展示動作`:dirty?"展示設定已修改，尚未套用":"展示設定僅留在本頁",help:"沒有連接實體鍵盤；重新整理會重置展示設定。",button:"套用展示設定"};
+}
+if (typeof module === "object" && module.exports) module.exports = {pcb2DemoSaveCopy, pcb2Chord, pcb2ValidateProgram, pcb2Shortcut, pcb2CapturedKey, pcb2AppendCaptured, pcb2ActionLabel, pcb2MotionEnabled, pcb2TextIssue};
 else {
   const transport = window.PCB2Transport, originalFetch = transport.fetch.bind(transport);
   let stateHandler = null, operationHandler = null, configHandler = null;
@@ -164,7 +167,7 @@ else {
       document.body.dataset.browseCatalog=String(name==='catalog');document.body.dataset.page=name;
       const previous=tabs.find(tab=>tab.getAttribute('aria-selected')==='true')?.dataset.page;
       tabs.forEach(tab=>{const active=tab.dataset.page===name; tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1; $(tab.getAttribute("aria-controls")).hidden=!active;if(active&&focus)tab.focus();});
-      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"查看電腦的音訊連線、測試喇叭或錄音。",catalog:"看懂每個功能，再指定給按鍵與按法。",screen:"選擇每個情境要在鍵盤螢幕上顯示什麼。",show:"節日到了會自己播，也能換成你的影片。"}[name];
+      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:demo?"調整燈光與聲音，只在本頁展示。":"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"查看電腦的音訊連線、測試喇叭或錄音。",catalog:"看懂每個功能，再指定給按鍵與按法。",screen:"選擇每個情境要在鍵盤螢幕上顯示什麼。",show:"節日到了會自己播，也能換成你的影片。"}[name];
       $("page-title").textContent={keys:"設定你的鍵盤",effects:"調整燈光與音效",audio:"音訊與錄音",catalog:"動作總表",screen:"設定鍵盤螢幕",show:"節目庫"}[name];
       if(previous!==name)motion.page($('page-'+name));
     }
@@ -266,7 +269,7 @@ else {
       $('macro-connection-status').hidden=!online||['single','shortcut'].includes(kinds[selected]);
       if(!online&&document.body.dataset.browseCatalog==='true'){$('page-title').textContent='動作總表';$('page-subtitle').textContent='先瀏覽功能，接上鍵盤後即可指定。';}
       else if(!online){$('page-title').textContent='設定你的 KeyNest';$('page-subtitle').textContent='連接鍵盤，開始設定你的四顆按鍵。';}
-      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'音訊與錄音',catalog:'動作總表',screen:'設定鍵盤螢幕',show:'節目庫'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'查看電腦的音訊連線、測試喇叭或錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。',screen:'選擇每個情境要在鍵盤螢幕上顯示什麼。',show:'節日到了會自己播，也能換成你的影片。'}[active];}
+      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'音訊與錄音',catalog:'動作總表',screen:'設定鍵盤螢幕',show:'節目庫'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:demo?'調整燈光與聲音，只在本頁展示。':'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'查看電腦的音訊連線、測試喇叭或錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。',screen:'選擇每個情境要在鍵盤螢幕上顯示什麼。',show:'節日到了會自己播，也能換成你的影片。'}[active];}
       $("flow-connect").classList.toggle('current',!online);$("flow-connect").classList.toggle('complete',online);
       $("flow-edit").classList.toggle('current',online);$("flow-save").classList.toggle('pending',online&&dirty);
       $("key-selection-summary").textContent=online?`正在編輯第 ${selected+1} 顆鍵${dirty?'，有尚未儲存的設定':''}`:'正在等待你的鍵盤';
@@ -285,7 +288,8 @@ else {
       if(onboard&&activity.result&&!["idle","running","completed"].includes(activity.result))$("macro-support-detail").textContent=results[activity.result]||"上次動作未完成，請查看執行狀態。";
       $("macro-activity").hidden=!online||!onboard;
       if(onboard)$("macro-activity").textContent=`已送出 ${activity.completed||0} 次 · 未完成 ${activity.failed||0} 次 · 忙碌略過 ${activity.dropped||0} 次`+(results[activity.result]?` · 第 ${activity.last_key} 顆鍵：${results[activity.result]}`:"");
-      if(online&&!onboard&&!["single","shortcut"].includes(kinds[selected]))$("save-help").textContent="設定可保留在板子；更新 v10 韌體後才能免工具執行。";
+      if(!demo&&online&&!onboard&&!["single","shortcut"].includes(kinds[selected]))$("save-help").textContent="設定可保留在板子；更新 v10 韌體後才能免工具執行。";
+      if(demo){const copy=pcb2DemoSaveCopy({writing,dirty,count:changed.size});$("sidebar-save-note").textContent=copy.help;$("save-summary").textContent=copy.summary;$("save-help").textContent=copy.help;$("save").textContent=copy.button;}
       $("audio-running").hidden=$("monitor-toggle").getAttribute("aria-pressed")!=="true"&&!$("record-dot").classList.contains("live");
       labelPrograms();renderCatalogAssignments();
       document.querySelectorAll('[data-catalog-assign]').forEach(button=>button.disabled=!online||writing||!loaded||!assignable(catalog.find(entry=>entry.id===button.dataset.catalogAssign)));
@@ -424,7 +428,7 @@ else {
           renderCatalog();
         });const old=target.children[i];if(!old)target.append(button);else if(!button.isEqualNode(old))old.replaceWith(button);
       });
-      $('catalog-status').textContent=!ready()?'目前可瀏覽功能；接上鍵盤後就能指定。':$('catalog-trigger').value!=='tap'&&!gestureSupported()?'長按與雙擊需要更新至 v11 韌體。':'指定後仍是草稿，按「儲存到鍵盤」才會生效。';
+      $('catalog-status').textContent=!ready()?'目前可瀏覽功能；接上鍵盤後就能指定。':$('catalog-trigger').value!=='tap'&&!gestureSupported()?'長按與雙擊需要更新至 v11 韌體。':demo?'指定後仍是草稿，按「套用展示設定」只在本頁生效。':'指定後仍是草稿，按「儲存到鍵盤」才會生效。';
     }
     function pickKey(title,trigger,cb){
       $('quick-title').textContent=title;
@@ -663,7 +667,7 @@ else {
     new MutationObserver(()=>{
       if($('toast').hidden)return;
       motion.reveal('toast',$('toast'),{y:18,duration:.36});
-      if(!$('toast').classList.contains('error')&&/設定已保存/.test($('toast').textContent)){
+      if(!$('toast').classList.contains('error')&&/設定已保存|展示設定已套用/.test($('toast').textContent)){
         const dock=document.querySelector('.save-dock');dock.dataset.saved='true';clearTimeout(savedTimer);savedTimer=setTimeout(()=>dock.dataset.saved='false',1300);motion.saved();
       }
     }).observe($('toast'),{childList:true,attributes:true,attributeFilter:['hidden','class']});

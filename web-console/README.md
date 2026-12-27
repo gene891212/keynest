@@ -52,6 +52,8 @@ v9 音效頁可選第 1～4 顆鍵，各自上傳／裁切最多 2 秒音檔，�
 
 ## 建置與部署
 
+正式建置預設維持 PCB2 v18、R4 v21 韌體通道；最新控制台可獨立更新。R4 v24 尚未完成實板驗收，僅在 GitHub 原始碼保留，需明確使用 `--r4-candidate` 建置至隔離目錄作為候選，不得直接上傳至正式站。正式建置檢查 v21 映像雜湊、下載連結、更新版本與較新版防降版。
+
 ```powershell
 python tools/build-web-console.py
 node tools/test-web-serial.cjs

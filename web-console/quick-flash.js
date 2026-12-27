@@ -195,7 +195,7 @@
       const size=target||board(runtime.lastState);
       el("board").textContent=runtime.downloadPort?"已選擇下載埠":names[size];
       go.textContent=action(size);
-      el("info").textContent=news[size]+"請只接一塊板子，更新會保留相容鍵盤的設定和音檔。"+
+      el("info").textContent=news[size]+"請只接一塊板子，相容鍵盤才可保留設定和音檔；已有重要資料請先備份。"+(size!==4?"R4 v24 尚未完成實板驗收。":"")+
         (target?"若為全空白板，按下即確認安裝 "+names[target]+"。":"空板會先請你確認板型。");
       go.disabled=!allowed||runtime.connecting||runtime.busy||!canStart();
     }

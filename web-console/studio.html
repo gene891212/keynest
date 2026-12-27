@@ -13,7 +13,7 @@
     <button id="tab-screen" role="tab" aria-selected="false" aria-controls="page-screen" tabindex="-1" data-page="screen" hidden><span class="nav-icon" aria-hidden="true">▭</span>螢幕</button>
     <button id="tab-show" role="tab" aria-selected="false" aria-controls="page-show" tabindex="-1" data-page="show" hidden><span class="nav-icon" aria-hidden="true">✦</span>節目庫</button>
   </nav>
-  <div class="sidebar-device"><span class="connection" id="connection" role="status"><i></i>等待鍵盤</span><p>你的設定會保存在鍵盤。</p></div>
+  <div class="sidebar-device"><span class="connection" id="connection" role="status"><i></i>等待鍵盤</span><p id="sidebar-save-note">你的設定會保存在鍵盤。</p></div>
 </aside>
 <main>
   <header class="heading"><div><h1 id="page-title">設定你的鍵盤</h1><p class="subtitle" id="page-subtitle">選一顆鍵，把常用操作放進去。</p></div><div class="header-actions"><button type="button" class="quiet" id="browse-catalog">快速指派</button><button type="button" class="quiet" id="firmware-open">韌體更新</button><span class="device-name">KeyNest 四鍵鍵盤</span><button type="button" class="quiet motion-toggle" id="motion-toggle" aria-pressed="true">動畫開啟</button></div></header>
@@ -29,7 +29,7 @@
     <div id="quick-keys"></div>
   </dialog>
   <div class="offline" id="offline" hidden><strong>等待連接</strong><span>接上 USB 後即可讀取鍵盤設定。</span></div>
-  <div class="demo-banner" id="demo-banner" hidden>你正在體驗介面，這些設定不會送到實體鍵盤。<a href="./">連接我的鍵盤</a></div>
+  <div class="demo-banner" id="demo-banner" hidden>你正在體驗介面，這些設定只留在本頁，重新整理會重置，不會送到實體鍵盤。<a href="./">連接我的鍵盤</a></div>
   <section id="page-keys" role="tabpanel" aria-labelledby="tab-keys">
     <ol class="setup-progress" aria-label="按鍵設定流程"><li id="flow-connect"><span>1</span>連接鍵盤</li><li id="flow-edit"><span>2</span>設定按鍵</li><li id="flow-save"><span>3</span>儲存變更</li></ol>
     <div class="workspace keys-workspace">
@@ -173,16 +173,16 @@
             <p class="caption">節目音量用在所有節目和遊戲，和按鍵音效分開。自己的影片會整段播完。錄音或電腦正在用麥克風時，節日不會自己播。</p>
             <p class="sh-error" id="sh-hours-error" role="alert" hidden></p></fieldset></details>
         <details class="sh-set" id="sh-set-time"><summary><strong>自動對時</strong><small id="sh-sum-time"></small></summary>
-          <p class="caption">鍵盤沒有電池，拔掉就忘記時間，對好時節日才會自己播。這個網頁開著時會自動對時。<span id="sh-wifi-why">設定 Wi‑Fi 後，插上電就會自己對時，不用開網頁。</span></p>
+          <p class="caption">鍵盤沒有電池，拔掉就忘記時間，對好時節日才會自己播。未設定 Wi‑Fi 時，連接這個網頁可用電腦時間對時。<span id="sh-wifi-why">設定 Wi‑Fi 後，插上電就會自己對時，不用開網頁。</span></p>
           <p class="sh-when" id="sh-wifi-state" role="status"></p>
           <fieldset id="sh-wifi" class="sh-form" disabled><legend class="sr-only">Wi‑Fi 對時設定</legend>
-            <div class="sh-row"><button type="button" class="button secondary" id="sh-wifi-scan">搜尋附近的 Wi‑Fi</button><button type="button" class="quiet" id="sh-wifi-sync" hidden>現在對時</button><button type="button" class="quiet" id="sh-wifi-forget" hidden>忘記這個 Wi‑Fi</button></div>
+            <div class="sh-grid"><label>鍵盤使用時區<select id="sh-wifi-zone"><option value="keep">保留鍵盤的時區</option><option value="computer">使用此電腦時區</option><option value="taipei">台灣（UTC+08:00）</option></select></label><div><p class="caption" id="sh-zone-state"></p><button type="button" class="quiet" id="sh-zone-save" hidden>更新時區並對時</button></div></div><div class="sh-row"><button type="button" class="button secondary" id="sh-wifi-scan">搜尋附近的 Wi‑Fi</button><button type="button" class="quiet" id="sh-wifi-sync" hidden>現在對時</button><button type="button" class="quiet" id="sh-wifi-forget" hidden>忘記這個 Wi‑Fi</button></div>
             <div class="sh-wifi-form" id="sh-wifi-form" hidden>
               <div class="sh-grid"><label>Wi‑Fi<select id="sh-wifi-name"></select></label><label id="sh-wifi-other-label" hidden>名稱<input type="text" id="sh-wifi-other" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label><label id="sh-wifi-password-label">密碼<input type="password" id="sh-wifi-password" maxlength="64" autocomplete="off"></label></div>
               <label class="sh-check" id="sh-wifi-peek-label"><input type="checkbox" id="sh-wifi-peek">顯示密碼</label>
               <button type="button" class="button primary" id="sh-wifi-join">連線並記住</button></div>
             <p class="sh-error" id="sh-wifi-error" role="alert" hidden></p>
-            <p class="caption">只能用 2.4 GHz 的 Wi‑Fi。密碼只存在鍵盤裡，存進去後網頁也讀不到。鍵盤開機後和每 12 小時會連線幾秒鐘，對完時就關掉 Wi‑Fi。</p></fieldset>
+            <p class="caption">只能用 2.4 GHz 的 Wi‑Fi。密碼保存在鍵盤裡，網頁不能讀回；完整 Flash 備份可能含有密碼，請勿分享。鍵盤開機後和每 12 小時會連線幾秒鐘，對完時就關掉 Wi‑Fi。</p></fieldset>
           <p class="caption" id="sh-wifi-old" hidden>更新鍵盤韌體後，鍵盤可以用 Wi‑Fi 自己對時。</p></details>
         <details class="sh-set" id="sh-set-keys"><summary><strong id="sh-auto-title">按鍵與閒置</strong><small id="sh-sum-keys"></small></summary>
           <fieldset id="sh-auto" class="sh-form" disabled><legend class="sr-only">按鍵與閒置</legend>

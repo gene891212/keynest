@@ -202,13 +202,73 @@ def build(output, base_path="keynest"):
     return destination
 
 
+def build_stable(output, base_path="keynest"):
+    """Publish the latest console without promoting the untested R4 v24 image."""
+    destination = build(output, base_path)
+    stable = "v21"
+    # Stable images are already pinned and checked by build(). The candidate archive remains
+    # in source control for bench validation, not on the production host.
+    with ZipFile(destination / f"keynest-r4-v8-{stable}.zip") as bundle:
+        manifest = json.loads(bundle.read("manifest.json"))
+        firmware = manifest["files"]["firmware.bin"]
+    assert manifest["version"] == "keynest-" + stable and manifest["flash_size"] == "8MB"
+
+    def edit(name, replacements):
+        path = destination / name
+        source = path.read_text(encoding="utf-8")
+        for old, new in replacements:
+            if source.count(old) != 1:
+                raise ValueError(f"Review stable release projection: {name}: {old}")
+            source = source.replace(old, new)
+        path.write_text(source, encoding="utf-8", newline="\n")
+
+    edit("quick-flash.js", [
+        ("const latest={4:18,8:24};", "const latest={4:18,8:21};"),
+        ('v24 節日自動播放主題畫面，也能換成自己的影片。可用按鍵調整音量、燈光和麥克風。', 'v21 上傳影片與圖片更快，支援節目庫與小遊戲。'),
+        ('原版 PCB2 為 v18，R4 為 v24，連接後自動選擇對應版本。', '原版 PCB2 為 v18，R4 為 v21，連接後自動選擇對應版本。'),
+    ])
+    edit("index.html", [
+        ('href="./keynest-r4-v8-v24.zip"', 'href="./keynest-r4-v8-v21.zip"'),
+    ])
+    edit("r4-core.js", [
+        ('1716960, "13e77624407e252905f2d199046e32b625296912dcadb8f8b5faed9604ddaa95"', f'{firmware["bytes"]}, "{firmware["sha256"]}"'),
+        ('"keynest-v24"', '"keynest-v21"'),
+        ('"./r4-v24-"', '"./r4-v21-"'),
+    ])
+    edit("r4.html", [
+        ('v24 · 新功能尚未實板驗證', 'v21 · 正式網站目前版本'),
+        ('v24 會在節日自動播放主題畫面，每個節日可換成自己的影片，並有節目庫、小遊戲、四鍵混音、USB 音訊和三組情境。', 'v21 支援節目庫、小遊戲、四鍵混音、USB 音訊和三組情境。v24 尚待實板驗收；已安裝較新韌體請勿降版。'),
+        ('重新安裝 v24。', '重新安裝 v21。'),
+        ('開始燒錄 v24', '開始燒錄 v21'),
+        ('href="./keynest-r4-v8-v24.zip"', 'href="./keynest-r4-v8-v21.zip"'),
+    ])
+    edit("r4.js", [
+        ('開始燒錄 v24', '開始燒錄 v21'),
+        ('取得 v24', '取得 v21'),
+        ('可直接安裝 v24。', '可直接安裝 v21。'),
+        ('已清除並重裝 v24', '已清除並重裝 v21'),
+        ('v24 寫入及校驗完成', 'v21 寫入及校驗完成'),
+    ])
+    edit("firmware-update.js", [
+        ('節日自動播放、自己的影片、用按鍵調音量', '有節目庫和小遊戲，上傳影片更快'),
+    ])
+    for name in [R4_PACKAGE, *R4_IMAGES.values()]:
+        (destination / name).unlink()
+    info = destination / "build-info.json"
+    metadata = json.loads(info.read_text(encoding="utf-8"))
+    metadata.update(r4_firmware_version="keynest-v21", r4_candidate_version="keynest-v24")
+    info.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return destination
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "dist-web")
     parser.add_argument("--base-path", default="keynest", help="Build a relative path; production uses keynest")
     parser.add_argument("--pages-redirect", action="store_true", help="Build the GitHub Pages redirect to the Cloudflare console")
+    parser.add_argument("--r4-candidate", action="store_true", help="Explicitly build the untested R4 v24 candidate for offline bench validation only")
     args = parser.parse_args()
     if args.pages_redirect:
         print("Pages redirect: " + str(build_pages_redirect(args.out.resolve())))
     else:
-        print("Hosted USB console: " + str(build(args.out.resolve(), args.base_path)))
+        print("Hosted USB console: " + str((build if args.r4_candidate else build_stable)(args.out.resolve(), args.base_path)))

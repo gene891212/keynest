@@ -21,6 +21,28 @@ const KnWifi = (()=>{
     const now = from / 1000, past = stored.changes.filter(c=>c[0] <= now);
     return JSON.stringify({offset:past.length ? past.at(-1)[1] : stored.offset, changes:stored.changes.filter(c=>c[0] > now)}) === JSON.stringify(fresh);
   }
+  function validZone(rule) {
+    return !!rule && Number.isInteger(rule.offset) && Math.abs(rule.offset) <= 15 * 3600 && Array.isArray(rule.changes) && rule.changes.length <= CHANGES && rule.changes.every(c=>Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && c[0] > 0 && c[0] <= 0xffffffff && Number.isInteger(c[1]) && Math.abs(c[1]) <= 15 * 3600);
+  }
+  function effectiveOffset(rule, from = Date.now()) {
+    if (!validZone(rule)) return null;
+    let offset = rule.offset;
+    for (const [time, value] of rule.changes) if (time <= from / 1000) offset = value;
+    return offset;
+  }
+  function offsetLabel(offset) {
+    if (offset === null) return "未知";
+    const minutes = Math.abs(offset) / 60, pad = n=>String(n).padStart(2, "0");
+    return `UTC${offset < 0 ? "-" : "+"}${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+  }
+  function selectZone(mode, stored, fresh = zone()) {
+    if (mode === "taipei") return {offset:28800, changes:[]};
+    if (mode === "computer") return fresh;
+    if (mode === "keep" && stored) return stored;
+    throw new Error("請選擇鍵盤使用的時區。");
+  }
+  // With saved Wi-Fi, only the keyboard may change its clock; if status is unavailable, fail closed.
+  function browserMaySetClock(capable, info) { return !capable || (!!info && !info.ssid && info.step === "idle"); }
   function issue(ssid, password, lock = 1) {
     if (!ssid) return "請選擇或輸入 Wi‑Fi 名稱。";
     if (new TextEncoder().encode(ssid).length > 32 || /[\x00-\x1f\x7f]/.test(ssid)) return "這個 Wi‑Fi 名稱太長，或含有不能用的字元。";
@@ -40,40 +62,45 @@ const KnWifi = (()=>{
   function ago(value) { return value < 60 ? "剛剛" : value < 3600 ? `${Math.floor(value / 60)} 分鐘前` : value < 2 * DAY ? `${Math.floor(value / 3600)} 小時前` : `${Math.floor(value / DAY)} 天前`; }
   function valid(info) {
     return !!info && ["idle", "scan", "join", "time"].includes(info.step) && typeof info.ssid === "string" && typeof info.synced === "number" && Array.isArray(info.networks) &&
-      info.networks.every(n=>typeof n.ssid === "string" && [0, 1, 2].includes(n.lock)) && (!info.zone || Array.isArray(info.zone.changes));
+      info.networks.every(n=>typeof n.ssid === "string" && [0, 1, 2].includes(n.lock)) && (!info.zone || validZone(info.zone));
   }
 
   function attach({request, changed, synced}) {
     const $ = id=>document.getElementById(id), OTHER = "\n", rest = ms=>new Promise(done=>setTimeout(done, ms));
-    let info = null, acting = "", trying = "", failure = "", open = false, listed = "";
+    let info = null, acting = "", trying = "", failure = "", open = false, listed = "", generation = 0;
     const network = ()=>info?.networks.find(n=>n.ssid === $("sh-wifi-name").value), other = ()=>$("sh-wifi-name").value === OTHER;
     const chosen = ()=>other() ? $("sh-wifi-other").value : $("sh-wifi-name").value, lock = ()=>other() ? $("sh-wifi-password").value ? 1 : 0 : network()?.lock ?? 1;
     async function read() {
-      const next = await request("/api/wifi");
+      const token = generation, next = await request("/api/wifi");
+      if (token !== generation) throw new Error("鍵盤已中斷。");
       if (!valid(next)) throw new Error("鍵盤回報的 Wi‑Fi 狀態不完整。");
       info = next;
     }
     async function load() {
+      if (acting) return info;
+      const token = generation;
       try {
         await read();
-        const fresh = zone();
-        if (info.ssid && info.step === "idle" && !current(info.zone, fresh)) await request("/api/wifi/zone", fresh);
-      } catch { info = null; }
+        // Reading status never changes the stored zone; a travel computer may have a different zone.
+      } catch { if (token === generation) info = null; }
+      if (token !== generation) return null;
       changed();
+      return info;
     }
     // Starts a job on the keyboard and follows it to the end.
     async function act(kind, path, body, name = "") {
       if (acting) return false;
+      const token = generation;
       acting = kind; trying = name; failure = ""; changed();
       try {
         await request(path, body);
         const end = performance.now() + 60000;
-        do { await rest(kind === "forget" ? 0 : 600); await read(); changed(); } while (info.step !== "idle" && performance.now() < end);
+        do { await rest(kind === "forget" || kind === "zone" ? 0 : 600); if (token !== generation) return false; await read(); changed(); } while (info.step !== "idle" && performance.now() < end);
         if (info.step !== "idle") throw new Error("鍵盤太久沒有完成，請再試一次。");
         if (kind === "scan" && !info.networks.length) failure = "沒有找到 Wi‑Fi。鍵盤只能用 2.4 GHz 的 Wi‑Fi，也可以自己輸入名稱。";
         if (kind === "join" || kind === "sync") failure = trouble(info.result, name);
         return !failure;
-      } catch (error) { failure = error.status === 409 ? "鍵盤正在忙（錄音、通話或上一次連線），請過幾秒再試。" : error.message; return false; }
+      } catch (error) { if (token !== generation) return false; failure = error.status === 409 ? "鍵盤正在忙（錄音、通話或上一次連線），請過幾秒再試。" : error.message; return false; }
       finally { acting = ""; if (!info) failure = ""; changed(); } // Unplugged: another page state tells it.
     }
     function fill() {
@@ -87,18 +114,26 @@ const KnWifi = (()=>{
     function state() {
       if (acting === "scan") return "正在搜尋附近的 Wi‑Fi，大約 3 秒…";
       if (acting === "forget") return "正在忘記…";
+      if (acting === "zone") return "正在更新鍵盤時區…";
       if (acting) return info?.step === "time" ? `已連上「${trying}」，正在取得時間…` : `正在連線「${trying}」，最多半分鐘…`;
       if (!info?.ssid) return "還沒有設定 Wi‑Fi。";
-      return `會用 Wi‑Fi「${info.ssid}」自動對時` + (info.synced >= 0 ? `，上次對時：${ago(info.synced)}。` : info.result === "none" ? "。" : "，但這次開機還沒成功。") + (info.synced < 0 && !failure ? trouble(info.result, info.ssid) : "");
+      return `會用 Wi‑Fi「${info.ssid}」自動對時` + (info.synced >= 0 ? `，上次成功：${ago(info.synced)}。` : "，這次開機還沒成功。") + (!failure && info.result !== "ok" && info.result !== "none" ? trouble(info.result, info.ssid) : "");
     }
     // The demo has no form: a pretended connection looked like a real one, and nobody should type a real password there.
     function render(ready, capable, demo) {
-      $("sh-wifi").hidden = $("sh-wifi-why").hidden = ready && !capable;
+      $("sh-wifi").hidden = demo || ready && !capable;
+      $("sh-wifi-why").hidden = demo || ready && !capable;
       $("sh-wifi-state").hidden = ready && !capable && !demo;
       $("sh-wifi-old").hidden = !ready || capable || demo;
       if (ready && capable && info) fill();
-      const idle = ready && capable && !!info && !acting;
-      $("sh-wifi-state").textContent = demo ? "現在是展示模式，沒有接上鍵盤，所以不能設定 Wi‑Fi。" : ready && capable ? state() : "";
+      const idle = ready && capable && !!info && !acting && info.step === "idle";
+      const select = $("sh-wifi-zone"), stored = info?.zone, freshOffset = seconds(new Date());
+      select.options[0].disabled = !!info && !stored;
+      if (info && (!select.value || select.value === "keep") && !stored) select.value = "computer";
+      const sameOffset = effectiveOffset(stored) === freshOffset;
+      $("sh-zone-state").textContent = stored ? `鍵盤時區 ${offsetLabel(effectiveOffset(stored))} · 此電腦 ${offsetLabel(freshOffset)}。${sameOffset ? "" : "不同時區，不會自動變更鍵盤設定。"}` : `此電腦 ${offsetLabel(freshOffset)}；連線時記住選定的時區。`;
+      $("sh-zone-save").hidden = !info?.ssid || select.value === "keep";
+      $("sh-wifi-state").textContent = demo ? "現在是展示模式，沒有接上鍵盤，所以不能設定 Wi‑Fi。" : ready && capable ? info ? state() : "還沒讀到鍵盤 Wi‑Fi 狀態，請稍候。" : "";
       $("sh-wifi").disabled = !idle; $("sh-wifi-scan").textContent = open ? "重新搜尋" : info?.ssid ? "換一個 Wi‑Fi" : "搜尋附近的 Wi‑Fi";
       $("sh-wifi-sync").hidden = $("sh-wifi-forget").hidden = !info?.ssid;
       $("sh-wifi-form").hidden = !open; $("sh-wifi-other-label").hidden = !other(); $("sh-wifi-password-label").hidden = $("sh-wifi-peek-label").hidden = !other() && lock() !== 1;
@@ -106,6 +141,14 @@ const KnWifi = (()=>{
     }
     const clean = ()=>{ $("sh-wifi-password").value = ""; $("sh-wifi-peek").checked = false; $("sh-wifi-password").type = "password"; };
     function init() {
+      $("sh-wifi-zone").onchange = changed;
+      $("sh-zone-save").onclick = async()=>{
+        const desired = selectZone($("sh-wifi-zone").value, info?.zone), name = info?.ssid;
+        if (!name || acting) return;
+        if (!await act("zone", "/api/wifi/zone", desired, name)) return;
+        $("sh-wifi-zone").value = "keep"; changed();
+        if (await act("sync", "/api/wifi/sync", {}, name)) synced();
+      };
       $("sh-wifi-scan").onclick = async()=>{ await act("scan", "/api/wifi/scan", {}); if (info) { open = true; changed(); } };
       $("sh-wifi-sync").onclick = async()=>{ if (await act("sync", "/api/wifi/sync", {}, info.ssid)) synced(); };
       $("sh-wifi-forget").onclick = async()=>{ if (await act("forget", "/api/wifi/forget", {})) { open = false; clean(); changed(); } };
@@ -116,12 +159,12 @@ const KnWifi = (()=>{
         const ssid = chosen(), password = lock() ? $("sh-wifi-password").value : "";
         failure = issue(ssid, password, lock());
         if (failure) return changed();
-        if (await act("join", "/api/wifi", {ssid, password, zone:zone()}, ssid)) { open = false; clean(); synced(); changed(); }
+        if (await act("join", "/api/wifi", {ssid, password, zone:selectZone($("sh-wifi-zone").value, info?.zone)}, ssid)) { open = false; clean(); $("sh-wifi-zone").value = "keep"; synced(); changed(); }
       };
     }
-    function forget() { info = null; open = false; failure = ""; listed = ""; clean(); }
-    return {init, load, render, forget, known:()=>!!info, name:()=>info?.ssid || ""};
+    function forget() { generation++; info = null; open = false; failure = ""; listed = ""; $("sh-wifi-zone").value = "keep"; clean(); }
+    return {init, load, render, forget, known:()=>!!info, name:()=>info?.ssid || "", browserMaySetClock:()=>!acting && browserMaySetClock(true,info)};
   }
-  return {zone, current, issue, trouble, ago, valid, attach};
+  return {zone, current, effectiveOffset, offsetLabel, selectZone, browserMaySetClock, issue, trouble, ago, valid, attach};
 })();
 if (typeof module === "object" && module.exports) module.exports = KnWifi;

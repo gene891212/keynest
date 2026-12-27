@@ -1,4 +1,8 @@
 const assert=require('node:assert/strict');
+const {pcb2DemoSaveCopy}=require('../web-console/studio.js');
+for(const config of [{writing:true,dirty:false,count:0},{writing:false,dirty:true,count:2},{writing:false,dirty:true,count:0},{writing:false,dirty:false,count:0}]){
+  const copy=pcb2DemoSaveCopy(config);assert.equal(copy.button,'套用展示設定');assert.match(copy.summary,/展示/);assert.match(copy.help,/重新整理會重置/);assert.doesNotMatch(copy.summary,/設定已儲存|儲存到鍵盤/);
+}
 const {pcb2Chord,pcb2ValidateProgram,pcb2Shortcut,pcb2CapturedKey,pcb2AppendCaptured,pcb2ActionLabel,pcb2MotionEnabled}=require('../web-console/studio.js');
 assert.equal(pcb2MotionEnabled(null,false),true);assert.equal(pcb2MotionEnabled(null,true),false);
 assert.equal(pcb2MotionEnabled('full',true),true);assert.equal(pcb2MotionEnabled('reduced',false),false);

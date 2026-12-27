@@ -137,7 +137,7 @@ if (typeof module === "object" && module.exports) {
   let hooks = null, context = {online:false, demo:false, latest:null, bank:0, writing:false};
   let device = null, saved = null, draft = null, owner = null, wordsSaved = null, wordsDraft = null;
   let daysSaved = null, daysDraft = null, greetSaved = null, greetDraft = null, allDays = false, clockBase = null, waitingFile = null, chosenDay = -1, openDay = -1;
-  let loading = false, failed = false, busy = "", loadedAt = 0, chosen = ID.FIREWORKS, pending = null, job = null, stopping = false, looked = false;
+  let loading = false, failed = false, busy = "", loadedAt = 0, chosen = ID.FIREWORKS, pending = null, job = null, stopping = false, looked = false, connectionEpoch = 0;
   // Files first, then one clip for each holiday. Clip data known to this page: the keyboard only reports names.
   const local = Array(SLOTS).fill(null), sources = new Map();
   const demo = {playing:0, configs:[0, 1, 2].map(plain), clips:Array(SLOTS).fill(null), words:Array(8).fill(null), days:DAYS.defaults(), greetings:Array(DAYS.OWN).fill(null)};
@@ -184,19 +184,24 @@ if (typeof module === "object" && module.exports) {
   }
   function base64(bytes) { return btoa(String.fromCharCode(...bytes)); }
   async function load(quiet = false) {
+    const token = connectionEpoch;
     loading = true;
     try {
       const next = context.demo ? {playing:demo.playing, online:true, model:"", baud:921600, fps:30, errors:0, clock:true, storage:true, programs:true, clip_max:0x3ff000, block:65536, room:(64 - demo.clips.reduce((n, clip)=>n + knShowBlocks(clip, 65536), 0)) * 65536, local:hereNow(), days:structuredClone(demo.days), day_words:[...demo.greetings],
         config:{...structuredClone(demo.configs[context.bank]), profile:context.bank}, clips:structuredClone(demo.clips.slice(0, FILES)), day_clips:structuredClone(demo.clips.slice(FILES)), words:[...demo.words]} : await request("/api/show");
+      if (token !== connectionEpoch) return;
       if (!Array.isArray(next.clips) || next.clips.length !== FILES || next.day_clips && (!Array.isArray(next.day_clips) || next.day_clips.length !== DAYS.COUNT) || !Array.isArray(next.words) || next.words.length !== 8 || knShowConfigIssue(next.config) || next.days && (DAYS.issue(next.days) || next.day_words?.length !== DAYS.OWN)) throw new Error("鍵盤回報的節目資料不完整。");
       device = next; loadedAt = performance.now();
       // Another keyboard, or another page, may have changed a clip.
       [...next.clips, ...next.day_clips || []].forEach((clip, i)=>{ if (local[i] && (clip?.bytes !== local[i].data.length || clip.frames !== local[i].frames || (clip.audio || 0) !== (local[i].audio?.length || 0))) { local[i] = null; sources.delete(i); } });
-      // The keyboard has no clock battery, so every connection sets the time.
+      // Older firmware or an unconfigured Wi-Fi clock gets time from this browser.
+      // Read Wi-Fi status first: never overwrite a configured keyboard clock with the setup computer’s travel time.
       clockBase = next.local ? {local:next.local, at:performance.now()} : null;
-      if (!context.demo && (!quiet || next.days && Math.abs(next.local - hereNow()) > 2)) {
+      if (canWifi()) await wifi.load();
+      if (token !== connectionEpoch) return;
+      if (!context.demo && context.online && (!canWifi() || wifi.browserMaySetClock()) && (!quiet || next.days && Math.abs(next.local - hereNow()) > 2)) {
         const local = hereNow();
-        await request("/api/show/time", {local}); clockBase = {local, at:performance.now()};
+        await request("/api/show/time", {local}); if (token !== connectionEpoch) return; clockBase = {local, at:performance.now()};
       }
       if (next.config.profile === context.bank && !configDirty()) {
         const {keys, idle, minutes, seconds, button} = next.config;
@@ -209,8 +214,7 @@ if (typeof module === "object" && module.exports) {
       }
       fillForm();
       if (!looked) { looked = true; const next = daysDraft && nextDay(); if (next) select(program(next.day), next.day, false); } // Start with the holiday that comes next.
-      if (!wifi.known() && canWifi()) void wifi.load();
-    } catch (error) { if (!quiet) { failed = true; message("無法讀取節目庫，請重新連接鍵盤。" + error.message, true); } }
+    } catch (error) { if (token === connectionEpoch && !quiet) { failed = true; message("無法讀取節目庫，請重新連接鍵盤。" + error.message, true); } }
     finally { loading = false; }
     if (draft || failed) hooks.changed();
   }
@@ -229,7 +233,7 @@ if (typeof module === "object" && module.exports) {
       if (context.demo) demo.playing = id;
       else if (day >= 0) { await request("/api/show/day", {day}); if (context.latest?.firmware) context.latest.firmware.show_playing = id; }
       else { await request("/api/show/play", {id}); if (context.latest?.firmware) context.latest.firmware.show_playing = id; }
-      message(!id ? "已停止，鍵盤回到原本的畫面。" : context.demo ? "展示模式 · 只在這裡播放。" : day >= 0 ? `鍵盤正在播「${dayName(day)}」，當天就是這樣。` : KnShow.isGame(id) ? "鍵盤上開始玩了，結束前快捷鍵會暫停。" : "鍵盤正在播放「" + title(id) + "」。");
+      message(!id ? context.demo ? "展示模式 · 已停止本頁播放。" : "已停止，鍵盤回到原本的畫面。" : context.demo ? "展示模式 · 只在這裡播放。" : day >= 0 ? `鍵盤正在播「${dayName(day)}」，當天就是這樣。` : KnShow.isGame(id) ? "鍵盤上開始玩了，結束前快捷鍵會暫停。" : "鍵盤正在播放「" + title(id) + "」。");
     });
   }
 
@@ -948,7 +952,7 @@ if (typeof module === "object" && module.exports) {
   function renderSettings() { // One line under every heading says what is set, so most visits need no opening.
     const now = keyboardNow(), d = new Date(now * 1000), two = n=>String(n).padStart(2, "0");
     if (daysDraft) $("sh-sum-days").textContent = `${hoursText()} · 音量 ${daysDraft.volume ? daysDraft.volume + "%" : "關"}`;
-    $("sh-sum-time").textContent = (wifi.name() ? `用 Wi‑Fi「${wifi.name()}」` : "只有開著這個網頁時") + (now ? ` · 鍵盤時間 ${dateText(Math.floor(now / 86400))}${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : " · 鍵盤還沒對時");
+    $("sh-sum-time").textContent = (context.demo ? "展示時間" : wifi.name() ? `用 Wi‑Fi「${wifi.name()}」` : "只有開著這個網頁時") + (now ? ` · ${context.demo ? "本頁" : "鍵盤"}時間 ${dateText(Math.floor(now / 86400))}${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : " · 鍵盤還沒對時");
     if (draft) {
       const keys = draft.keys.map((id, i)=>id ? `第 ${i + 1} 顆：${title(id)}` : "").filter(Boolean);
       $("sh-sum-keys").textContent = [keys.length ? keys.join("、") : "按鍵沒有指定節目", "SW2：" + title(draft.button), "閒置：" + title(draft.idle)].join(" · ");
@@ -1003,7 +1007,7 @@ if (typeof module === "object" && module.exports) {
     $("sh-online").textContent = context.demo ? "展示模式" : now ? "鍵盤正在播放" : seen ? "螢幕已連線" : "沒有偵測到螢幕"; $("sh-online").dataset.live = String(seen);
     $("sh-keys").hidden = !knShowUsesKeys(chosen);
     const same = !!now && (now === chosen || trial && now === ID.COUNTDOWN && chosenDay === DAYS.COUNTDOWN);
-    $("sh-play").hidden = same; $("sh-play").disabled = !idle || !seen || device.programs === false || media && !stored(chosen - ID.MEDIA) || trial && !daysDraft?.show[chosenDay];
+    $("sh-play").textContent = context.demo ? "在本頁播放" : "在鍵盤播放"; $("sh-play").hidden = same; $("sh-play").disabled = !idle || !seen || device.programs === false || media && !stored(chosen - ID.MEDIA) || trial && !daysDraft?.show[chosenDay];
     $("sh-stop").hidden = !now; $("sh-stop").disabled = !idle; $("sh-mute").hidden = ready && !latest;
     // Views.
     $("sh-old").hidden = !ready || latest; $("sh-tab-days").hidden = ready && !latest; if (ready && !latest && view === "days") showView("list");
@@ -1043,6 +1047,7 @@ if (typeof module === "object" && module.exports) {
   const size = (frames, ms, bytes, audio = 0)=>(frames > 1 ? (frames * ms / 1000).toFixed(1) + " 秒" + (audio ? "，有聲音" : "，沒有聲音") : audio ? `圖片加 ${Math.round(audio / KnSound.BLOCK * KnSound.PER_BLOCK / KnSound.TRACK_RATE)} 秒聲音` : "圖片") + " · " + Math.max(1, Math.round((bytes + audio) / 1024)) + " KB";
   function forget() { wifi.forget(); clearTimeout(saveTimer); saveTimer = 0; saveError = ""; savedOnce = false; daysSaved = daysDraft = greetSaved = greetDraft = clockBase = job = null; openDay = -1; if (chosenDay >= 0) { chosenDay = -1; chosen = ID.FIREWORKS; show = null; } device = saved = draft = owner = wordsSaved = wordsDraft = null; failed = false; }
   function update(next) {
+    if (context.online && !next.online) connectionEpoch++;
     context = next;
     const tab = $("tab-show"), visible = supported();
     tab.hidden = !visible;
