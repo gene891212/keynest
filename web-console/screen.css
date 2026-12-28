@@ -16,6 +16,7 @@
 .sc-layouts strong{display:block;font-size:13px}.sc-layouts small{display:block;font-size:12px;color:#65738a;line-height:1.6}
 .sc-layouts label:has(:checked){border-color:#315ed1;background:#edf3ff}
 .sc-layouts label:has(:focus-visible),.sc-themes label:has(:focus-visible){outline:3px solid #315ed159;outline-offset:2px}
+.sc-layouts label[hidden]{display:none}
 .sc-names{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .studio .screen-workspace input[type=text]{width:100%;min-width:0;background:#fff;color:#16243a;border:1px solid #cbd7e8;border-radius:7px;padding:9px 10px}
 .screen-workspace input[type=range]{width:100%;accent-color:#315ed1}

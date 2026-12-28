@@ -1,7 +1,7 @@
 "use strict";
 // CN4 screen page. knScreenCommands mirrors panel_draw() in the R4 firmware;
 // r4/tools/test-screen.py compares both outputs command by command.
-const KN_LAYOUT = {KEYS:0, MIC:1, MIX:2, NOTE:3}, KN_SHOW = {TOP:1, LIT:2, FOOT:4};
+const KN_LAYOUT = {KEYS:0, MIC:1, MIX:2, NOTE:3, USAGE:4}, KN_SHOW = {TOP:1, LIT:2, FOOT:4};
 const KN_ACCENTS = [30681, 23903, 64904, 64469, 63390];
 const KN_SOURCES = ["OFF", "CLICK", "PIANO", "RETRO", "BUBBLE", "CUSTOM"];
 
@@ -16,7 +16,7 @@ function knScreenTextIssue(text, max) {
 }
 function knScreenIssue(style) {
   const whole = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
-  if (!style || !whole(style.layout, 0, 3) || !whole(style.theme, 0, 4) || !whole(style.dim, 10, 100) || !whole(style.show, 0, 7) ||
+  if (!style || !whole(style.layout, 0, 4) || !whole(style.theme, 0, 4) || !whole(style.dim, 10, 100) || !whole(style.show, 0, 7) ||
       !Array.isArray(style.names) || style.names.length !== 4) return "螢幕設定格式不正確。";
   for (const [i, name] of style.names.entries()) { const issue = knScreenTextIssue(name, 8); if (issue) return `第 ${i + 1} 顆鍵：${issue}`; }
   const issue = knScreenTextIssue(style.note, 16);
@@ -80,7 +80,7 @@ function knScreenView(style, state, profile) {
 if (typeof module === "object" && module.exports) module.exports = {knScreenDefaults, knScreenTextIssue, knScreenIssue, knScreenCommands, knScreenColor, knScreenView};
 else window.KeyNestScreen = (()=>{
   const $ = id=>document.getElementById(id), svgNS = "http://www.w3.org/2000/svg";
-  const layoutNames = ["按鍵提示", "會議狀態", "彈奏混音", "桌面留言牌"], demoStyles = [0, 1, 2].map(knScreenDefaults);
+  const layoutNames = ["按鍵提示", "會議狀態", "彈奏混音", "桌面留言牌", "AI 用量"], demoStyles = [0, 1, 2].map(knScreenDefaults);
   let hooks = null, context = {online:false, demo:false, latest:null, bank:0, writing:false};
   let saved = null, draft = null, owner = null, loading = false, failed = false, saving = false;
   const dirty = ()=>!!draft && JSON.stringify(draft) !== JSON.stringify(saved);
@@ -94,12 +94,17 @@ else window.KeyNestScreen = (()=>{
     return result;
   }
   function message(text, error = false) { $("sc-status").textContent = text; $("sc-status").classList.toggle("error", error); }
+  let drawn = "";
   function draw() {
     const svg = $("sc-preview"), nodes = [];
     const add = (tag, attributes, text)=>{ const node = document.createElementNS(svgNS, tag); for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value); if (text !== undefined) node.textContent = text; nodes.push(node); };
     const view = knScreenView(draft, context.demo ? null : context.latest, context.bank);
-    let dim = 100; const words = [];
-    for (const command of knScreenCommands(view)) {
+    let dim = 100; const words = [], usage = draft.layout === KN_LAYOUT.USAGE;
+    const commands = usage ? knUsageCommands({data:knUsageSample(), age:0, dim:draft.dim, theme:draft.theme}) : knScreenCommands(view), key = commands.join();
+    if (key === drawn) return; // The usage page has about two thousand parts, and the state arrives often.
+    drawn = key;
+    if (usage) words.push("Claude 與 Codex 各帳號的用量，數字是範例");
+    for (const command of commands) {
       if (command.startsWith("dim=")) { dim = Number(command.slice(4)); continue; }
       const n = command.slice(command.indexOf(" ") + 1).split(",");
       if (command.startsWith("cls")) add("rect", {x:0, y:0, width:480, height:272, fill:knScreenColor(Number(n[0]))});
@@ -139,6 +144,10 @@ else window.KeyNestScreen = (()=>{
     $("sc-dim-value").textContent = draft.dim + "%";
     $("sc-names").hidden = draft.layout !== KN_LAYOUT.KEYS; $("sc-note-row").hidden = draft.layout !== KN_LAYOUT.NOTE;
     $("sc-mic-help").hidden = draft.layout !== KN_LAYOUT.MIC; $("sc-mix-help").hidden = draft.layout !== KN_LAYOUT.MIX;
+    const usage = draft.layout === KN_LAYOUT.USAGE, age = context.latest?.firmware?.usage_age;
+    $("sc-usage-help").hidden = !usage; $("sc-usage-option").hidden = !context.demo && context.latest?.firmware?.usage !== 1;
+    $("sc-show-group").hidden = usage;
+    $("sc-usage-state").textContent = context.demo || !(age >= 0) ? "目前還沒有收到資料。" : age < 120 ? "鍵盤正在收到新的用量。" : `鍵盤上次收到資料是 ${Math.floor(age / 60)} 分鐘前。`;
     const automatic = knScreenView({...draft, names:["", "", "", ""]}, context.demo ? null : context.latest, context.bank);
     draft.names.forEach((_, i)=>$("sc-name-" + i).placeholder = knScreenLabel(automatic, i));
     if (!issue) draw();

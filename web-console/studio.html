@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./show.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./screen.js" defer></script><script src="./show-glyphs.js" defer></script><script src="./show-sounds.js" defer></script><script src="./show-scenes.js" defer></script><script src="./show-scene.js" defer></script><script src="./show-engine.js" defer></script><script src="./show-sound.js" defer></script><script src="./show-days.js" defer></script><script src="./wifi.js" defer></script><script src="./show.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./show.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./usage-glyphs.js" defer></script><script src="./usage-screen.js" defer></script><script src="./screen.js" defer></script><script src="./show-glyphs.js" defer></script><script src="./show-sounds.js" defer></script><script src="./show-scenes.js" defer></script><script src="./show-scene.js" defer></script><script src="./show-engine.js" defer></script><script src="./show-sound.js" defer></script><script src="./show-days.js" defer></script><script src="./wifi.js" defer></script><script src="./show.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
 <body class="studio" data-connected="false">
 <div class="studio-shell">
 <aside class="studio-sidebar">
@@ -103,7 +103,8 @@
           <label><input type="radio" name="sc-layout" value="0"><strong>按鍵提示</strong><small>四顆鍵的名字</small></label>
           <label><input type="radio" name="sc-layout" value="1"><strong>會議狀態</strong><small>麥克風開啟或靜音</small></label>
           <label><input type="radio" name="sc-layout" value="2"><strong>彈奏混音</strong><small>每顆鍵的音色與音量</small></label>
-          <label><input type="radio" name="sc-layout" value="3"><strong>桌面留言牌</strong><small>顯示一句話</small></label></div></fieldset>
+          <label><input type="radio" name="sc-layout" value="3"><strong>桌面留言牌</strong><small>顯示一句話</small></label>
+<label id="sc-usage-option" hidden><input type="radio" name="sc-layout" value="4"><strong>AI 用量</strong><small>Claude 與 Codex 還剩多少額度</small></label></div></fieldset>
         <fieldset class="sc-group" id="sc-names" hidden><legend>按鍵名字（英數，最多 8 字；留空就自動顯示）</legend><div class="sc-names">
           <input type="text" id="sc-name-0" maxlength="8" aria-label="第 1 顆鍵的名字" autocomplete="off" spellcheck="false">
           <input type="text" id="sc-name-1" maxlength="8" aria-label="第 2 顆鍵的名字" autocomplete="off" spellcheck="false">
@@ -112,11 +113,12 @@
         <div class="sc-group" id="sc-note-row" hidden><label class="field-label" for="sc-note">留言（英數，最多 16 字）</label><input type="text" id="sc-note" maxlength="16" placeholder="BACK AT 14:00" autocomplete="off" spellcheck="false"></div>
         <p class="caption" id="sc-mic-help" hidden>顯示電腦對 KeyNest 麥克風的使用狀態。Teams、Discord 等軟體內的靜音不會反映在這裡。</p>
         <p class="caption" id="sc-mix-help" hidden>音色與音量請在「燈光與音效」調整，螢幕會跟著更新。</p>
-        <p id="sc-error" role="alert" hidden></p>
+        <p class="caption" id="sc-usage-help" hidden>預覽的數字是範例。<span id="sc-usage-state"></span>電腦需要執行 Token Monitor 和 <code>uv run r4/tools/usage-feed.py</code>，每分鐘會把用量傳給鍵盤。</p>
+<p id="sc-error" role="alert" hidden></p>
         <fieldset class="sc-group"><legend>主題色</legend><div class="sc-themes">
           <label class="t0"><input type="radio" name="sc-theme" value="0" aria-label="薄荷"></label><label class="t1"><input type="radio" name="sc-theme" value="1" aria-label="藍"></label><label class="t2"><input type="radio" name="sc-theme" value="2" aria-label="橘"></label><label class="t3"><input type="radio" name="sc-theme" value="3" aria-label="粉"></label><label class="t4"><input type="radio" name="sc-theme" value="4" aria-label="白"></label></div></fieldset>
         <div class="sc-group"><label class="field-label" for="sc-dim">螢幕亮度 <output id="sc-dim-value">100%</output></label><input type="range" id="sc-dim" min="10" max="100" step="5"></div>
-        <fieldset class="sc-group"><legend>要顯示的資訊</legend><div class="sc-checks">
+        <fieldset class="sc-group" id="sc-show-group"><legend>要顯示的資訊</legend><div class="sc-checks">
           <label><input type="checkbox" data-sc-show="1">上方的情境、USB 與 SD 狀態</label>
           <label><input type="checkbox" data-sc-show="2">按下按鍵時亮條</label>
           <label><input type="checkbox" data-sc-show="4">下方的音量、燈光與錄音狀態</label></div></fieldset>
