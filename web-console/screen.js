@@ -16,7 +16,7 @@ function knScreenTextIssue(text, max) {
 }
 function knScreenIssue(style) {
   const whole = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
-  if (!style || !whole(style.layout, 0, 4) || !whole(style.theme, 0, 4) || !whole(style.dim, 10, 100) || !whole(style.show, 0, 7) ||
+  if (!style || !whole(style.layout, 0, 6) || !whole(style.theme, 0, 4) || !whole(style.dim, 10, 100) || !whole(style.show, 0, 7) ||
       !Array.isArray(style.names) || style.names.length !== 4) return "螢幕設定格式不正確。";
   for (const [i, name] of style.names.entries()) { const issue = knScreenTextIssue(name, 8); if (issue) return `第 ${i + 1} 顆鍵：${issue}`; }
   const issue = knScreenTextIssue(style.note, 16);
@@ -80,7 +80,7 @@ function knScreenView(style, state, profile) {
 if (typeof module === "object" && module.exports) module.exports = {knScreenDefaults, knScreenTextIssue, knScreenIssue, knScreenCommands, knScreenColor, knScreenView};
 else window.KeyNestScreen = (()=>{
   const $ = id=>document.getElementById(id), svgNS = "http://www.w3.org/2000/svg";
-  const layoutNames = ["按鍵提示", "會議狀態", "彈奏混音", "桌面留言牌", "AI 用量"], demoStyles = [0, 1, 2].map(knScreenDefaults);
+  const layoutNames = ["按鍵提示", "會議狀態", "彈奏混音", "桌面留言牌", "AI 用量 Codex", "AI 用量 Claude", "AI 用量並排"], demoStyles = [0, 1, 2].map(knScreenDefaults);
   let hooks = null, context = {online:false, demo:false, latest:null, bank:0, writing:false};
   let saved = null, draft = null, owner = null, loading = false, failed = false, saving = false;
   const dirty = ()=>!!draft && JSON.stringify(draft) !== JSON.stringify(saved);
@@ -99,11 +99,11 @@ else window.KeyNestScreen = (()=>{
     const svg = $("sc-preview"), nodes = [];
     const add = (tag, attributes, text)=>{ const node = document.createElementNS(svgNS, tag); for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value); if (text !== undefined) node.textContent = text; nodes.push(node); };
     const view = knScreenView(draft, context.demo ? null : context.latest, context.bank);
-    let dim = 100; const words = [], usage = draft.layout === KN_LAYOUT.USAGE;
-    const commands = usage ? knUsageCommands({data:knUsageSample(), age:0, dim:draft.dim, theme:draft.theme}) : knScreenCommands(view), key = commands.join();
+    let dim = 100; const words = [], usage = draft.layout >= KN_LAYOUT.USAGE;
+    const commands = usage ? knUsagePreview(draft) : knScreenCommands(view), key = commands.join();
     if (key === drawn) return; // The usage page has about two thousand parts, and the state arrives often.
     drawn = key;
-    if (usage) words.push("Claude 與 Codex 各帳號的用量，數字是範例");
+    if (usage) words.push("數字是範例");
     for (const command of commands) {
       if (command.startsWith("dim=")) { dim = Number(command.slice(4)); continue; }
       const n = command.slice(command.indexOf(" ") + 1).split(",");
@@ -122,7 +122,8 @@ else window.KeyNestScreen = (()=>{
     svg.setAttribute("aria-label", `螢幕預覽，${layoutNames[draft.layout]}：${words.join("、")}`);
   }
   function fillForm() {
-    for (const input of document.getElementsByName("sc-layout")) input.checked = Number(input.value) === draft.layout;
+    for (const input of document.getElementsByName("sc-layout")) input.checked = Number(input.value) === Math.min(KN_LAYOUT.USAGE, draft.layout);
+    for (const input of document.getElementsByName("sc-usage-page")) input.checked = Number(input.value) === Math.max(KN_LAYOUT.USAGE, draft.layout);
     for (const input of document.getElementsByName("sc-theme")) input.checked = Number(input.value) === draft.theme;
     for (const input of document.querySelectorAll("[data-sc-show]")) input.checked = !!(draft.show & Number(input.dataset.scShow));
     draft.names.forEach((name, i)=>$("sc-name-" + i).value = name);
@@ -144,10 +145,9 @@ else window.KeyNestScreen = (()=>{
     $("sc-dim-value").textContent = draft.dim + "%";
     $("sc-names").hidden = draft.layout !== KN_LAYOUT.KEYS; $("sc-note-row").hidden = draft.layout !== KN_LAYOUT.NOTE;
     $("sc-mic-help").hidden = draft.layout !== KN_LAYOUT.MIC; $("sc-mix-help").hidden = draft.layout !== KN_LAYOUT.MIX;
-    const usage = draft.layout === KN_LAYOUT.USAGE, age = context.latest?.firmware?.usage_age;
-    $("sc-usage-help").hidden = !usage; $("sc-usage-option").hidden = !context.demo && context.latest?.firmware?.usage !== 1;
+    const usage = draft.layout >= KN_LAYOUT.USAGE;
+    $("sc-usage-help").hidden = !usage; $("sc-usage-option").hidden = !context.demo && !(context.latest?.firmware?.usage >= 3);
     $("sc-show-group").hidden = usage;
-    $("sc-usage-state").textContent = context.demo || !(age >= 0) ? "目前還沒有收到資料。" : age < 120 ? "鍵盤正在收到新的用量。" : `鍵盤上次收到資料是 ${Math.floor(age / 60)} 分鐘前。`;
     const automatic = knScreenView({...draft, names:["", "", "", ""]}, context.demo ? null : context.latest, context.bank);
     draft.names.forEach((_, i)=>$("sc-name-" + i).placeholder = knScreenLabel(automatic, i));
     if (!issue) draw();
@@ -188,7 +188,8 @@ else window.KeyNestScreen = (()=>{
     render();
   }
   function edited() {
-    draft = {layout:Number(document.querySelector("[name=sc-layout]:checked").value), theme:Number(document.querySelector("[name=sc-theme]:checked").value),
+    const layout = Number(document.querySelector("[name=sc-layout]:checked").value);
+    draft = {layout:layout === KN_LAYOUT.USAGE ? Number(document.querySelector("[name=sc-usage-page]:checked").value) : layout, theme:Number(document.querySelector("[name=sc-theme]:checked").value),
       dim:Number($("sc-dim").value), show:[...document.querySelectorAll("[data-sc-show]")].reduce((sum, input)=>sum | (input.checked ? Number(input.dataset.scShow) : 0), 0),
       names:[0, 1, 2, 3].map(i=>$("sc-name-" + i).value), note:$("sc-note").value};
     message(dirty() ? "有尚未儲存的螢幕設定。" : "目前設定已保存在鍵盤。"); hooks.changed();
@@ -205,8 +206,16 @@ else window.KeyNestScreen = (()=>{
       message(error.status === 409 ? "鍵盤正在錄音或情境已改變，請稍後再儲存。" : "儲存失敗，修改仍保留在這裡。" + error.message, true);
     } finally { saving = false; hooks.changed(); }
   }
+  const prompt = ()=>knUsagePrompt(new URL("usage-feed.pyz", location.href).href);
+  async function copyPrompt() {
+    let done = false;
+    try { await navigator.clipboard.writeText(prompt()); done = true; } catch { $("sc-usage-prompt").parentElement.open = true; }
+    $("sc-usage-copied").textContent = done ? "已複製，請貼到 Codex 或 Claude Code。" : "無法自動複製，請選取下面的文字。";
+  }
   function init(callbacks) {
     hooks = callbacks;
+    $("sc-usage-prompt").textContent = prompt();
+    $("sc-usage-copy").addEventListener("click", ()=>void copyPrompt());
     $("sc-fields").addEventListener("input", edited);
     $("sc-save").addEventListener("click", ()=>void save());
     $("sc-reset").addEventListener("click", ()=>{ draft = structuredClone(saved); fillForm(); message("已放棄修改。"); hooks.changed(); });

@@ -36,14 +36,31 @@ static bool window(const cJSON *w, usage_card_t *c) {
     next->timed=!cJSON_IsNull(left);
     return byte(w,"used",100,&next->used) && (!next->timed || whole(left,31*86400,&next->left));
 }
+static bool activity(const cJSON *o, usage_card_t *out) {
+    static const char *const names[]={"yesterday","totals","days"};
+    const cJSON *yesterday=cJSON_GetObjectItemCaseSensitive(o,"yesterday"), *totals=cJSON_GetObjectItemCaseSensitive(o,"totals"),
+        *days=cJSON_GetObjectItemCaseSensitive(o,"days");
+    if (!fields(o,names,3) || !cJSON_IsBool(yesterday) || !cJSON_IsArray(totals) || cJSON_GetArraySize(totals)!=USAGE_TOTALS ||
+        !cJSON_IsString(days)) return false;
+    out->yesterday=cJSON_IsTrue(yesterday);
+    for (int i=0;i<USAGE_TOTALS;++i) if (!text(cJSON_GetArrayItem(totals,i),out->total[i],sizeof(out->total[i]))) return false;
+    const size_t count=strlen(days->valuestring);
+    if (count<=(USAGE_WEEKS-1)*7 || count>USAGE_WEEKS*7) return false;
+    for (size_t i=0;i<count;++i) {
+        if (days->valuestring[i]<'0' || days->valuestring[i]>'4') return false;
+        out->level[i]=days->valuestring[i]-'0';
+    }
+    out->days=(uint8_t)count;
+    return true;
+}
 static bool card(const cJSON *o, usage_card_t *c) {
-    static const char *const names[]={"name","ok","windows"};
-    const cJSON *windows=cJSON_GetObjectItemCaseSensitive(o,"windows"), *w;
-    if (!fields(o,names,3) || !text(cJSON_GetObjectItemCaseSensitive(o,"name"),c->name,sizeof(c->name)) ||
+    static const char *const names[]={"name","ok","windows","activity"};
+    const cJSON *windows=cJSON_GetObjectItemCaseSensitive(o,"windows"), *more=cJSON_GetObjectItemCaseSensitive(o,"activity"), *w;
+    if (!fields(o,names,more?4:3) || !text(cJSON_GetObjectItemCaseSensitive(o,"name"),c->name,sizeof(c->name)) ||
         !cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(o,"ok")) || !cJSON_IsArray(windows)) return false;
     c->ok=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o,"ok"));
     cJSON_ArrayForEach(w,windows) if (!window(w,c)) return false;
-    return true;
+    return !more || activity(more,c);
 }
 bool usage_parse(const cJSON *body, usage_t *out) {
     static const char *const names[]={"at","cards"};

@@ -94,7 +94,7 @@ static void usage_page(const app_snapshot_t *s, const panel_style_t *style, bool
     copy=usage;
     portEXIT_CRITICAL(&info_lock);
     if (begin) memset(&drawn,0,sizeof(drawn));
-    const usage_view_t v={.data=age<0?NULL:&copy,.age=age<0?0:age,.dim=style->dim,.theme=style->theme,.hint=s->hint,
+    const usage_view_t v={.page=style->layout-PANEL_USAGE,.data=age<0?NULL:&copy,.age=age<0?0:age,.dim=style->dim,.theme=style->theme,.hint=s->hint,
         .volume=s->config.volume,.brightness=s->config.brightness,.mic_gain=s->config.mic_gain};
     usage_draw(send_cmd,&v,&drawn);
 }
@@ -244,7 +244,7 @@ static void screen_task(void *unused) {
                 if (until[i]>now) v.keys|=1u<<i;
             }
             const bool same=painted && last.style.layout==v.style.layout;
-            if (v.style.layout==PANEL_USAGE) usage_page(&s,&v.style,!same);
+            if (v.style.layout>=PANEL_USAGE) usage_page(&s,&v.style,!same);
             else panel_draw(send_cmd,&v,same ? &last : NULL);
             last=v;
         }

@@ -85,7 +85,7 @@ cJSON *app_state_json(void) {
         cJSON_AddBoolToObject(firmware, "cn4_page0", display_online());
         cJSON_AddNumberToObject(firmware, "screen", 1);
         cJSON_AddNumberToObject(firmware, "show", 1);
-        cJSON_AddNumberToObject(firmware, "usage", 1);
+        cJSON_AddNumberToObject(firmware, "usage", 3);
         cJSON_AddNumberToObject(firmware, "usage_age", display_usage_age());
 #ifndef CONFIG_KEYNEST_ENABLE_AP
         cJSON_AddNumberToObject(firmware, "wifi", 1); // Can set its clock over Wi-Fi.
