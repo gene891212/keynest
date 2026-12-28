@@ -119,7 +119,7 @@ function knUsageCommands(view) {
       const y = top + 82 * i, color = mix(rowColor(y + 37), K.WHITE, 42, 100);
       shape(20, y, 440, 74, 128, color, GRADIENT);
       fill(31, y + 7, 98, 60, code(color));
-      dot(card.ok, 5 + write(F.name, 31, card.ok ? y + 22 : y + 12, K.INK, color, cut(card.name, 85)), card.ok ? y + 34 : y + 24, color);
+      dot(card.ok, 5 + write(F.name, 31, card.ok ? y + 22 : y + 12, K.INK, color, cut(card.name, 85)), card.ok ? y + 31 : y + 21, color);
       if (!card.ok) write(F.small, 31, y + 40, K.DANGER, color, "讀不到用量");
       for (let kind = 0; kind < 2; kind++) limit(card, card.windows.find(w=>w.kind === kind), 136 + 159 * kind, y + 19, 151, color);
     });
@@ -127,7 +127,7 @@ function knUsageCommands(view) {
   }
   const card = chosen, windows = [...card.windows].sort((a, b)=>a.kind - b.kind);
   gradient(20, 4, 116, 52);
-  dot(card.ok, 6 + write(F.name, 22, 18, K.INK, rowColor(32), cut(card.name, 100)), 30, GRADIENT);
+  dot(card.ok, 6 + write(F.name, 22, 18, K.INK, rowColor(32), cut(card.name, 100)), 27, GRADIENT);
   if (windows.length === 2) windows.forEach((w, k)=>limit(card, w, 138 + 166 * k, 14, 156, GRADIENT));
   else limit(card, windows[0], 138, 14, 322, GRADIENT);
   one.totals.forEach((total, i)=>{

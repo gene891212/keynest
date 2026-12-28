@@ -211,7 +211,7 @@ static inline void usage_accounts(panel_send_t send, usage_drawn_t *d, const usa
         if (usage_changed(d,slot,usage_hash(dot*2+c->ok,name,strlen(name)))) {
             send("fill 31,%u,98,60,%u",y+7,usage_565(card,8));
             usage_plain(send,&usage_name,31,c->ok?y+22:y+12,USAGE_INK,card,name);
-            usage_shape(send,theme,36+usage_width(&usage_name,name),c->ok?y+34:y+24,8,8,32,dot,card,0,0);
+            usage_shape(send,theme,36+usage_width(&usage_name,name),c->ok?y+31:y+21,8,8,32,dot,card,0,0);
             if (!c->ok) usage_plain(send,&usage_small,31,y+40,USAGE_DANGER,card,"讀不到用量");
         }
         for (unsigned k=0;k<USAGE_KINDS;++k) usage_limit(send,d,v,c,slot+1+k,theme,k,136+159*k,y+19,151,card);
@@ -227,7 +227,7 @@ static inline void usage_activity(panel_send_t send, usage_drawn_t *d, const usa
         const unsigned y=text[0]?6:18;
         usage_gradient(send,theme,20,4,116,52);
         usage_plain(send,&usage_name,22,y,USAGE_INK,usage_row(theme,y+14),name);
-        usage_shape(send,theme,28+usage_width(&usage_name,name),y+12,8,8,32,dot,USAGE_GRADIENT,0,0);
+        usage_shape(send,theme,28+usage_width(&usage_name,name),y+9,8,8,32,dot,USAGE_GRADIENT,0,0);
         usage_plain(send,&usage_small,22,33,USAGE_INK,usage_row(theme,43),text);
     }
     if (c->window[USAGE_5H].on && c->window[USAGE_WEEK].on)
